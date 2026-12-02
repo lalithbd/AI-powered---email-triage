@@ -154,6 +154,7 @@ function widgetError(err) {
 
 async function renderIndex() {
     app.innerHTML = `<div class="dashboard">
+        <div id="auth-banner"></div>
         <section class="widget" id="w-today">
             <h2 class="widget-title">Today</h2>
             <div class="widget-body"><div class="card empty">Loading&hellip;</div></div>
@@ -169,6 +170,15 @@ async function renderIndex() {
         today.status === "fulfilled" ? todayBody(flattenEmails(today.value)) : widgetError(today.reason);
     document.querySelector("#w-week .widget-body").innerHTML =
         week.status === "fulfilled" ? weekBody(flattenEmails(week.value)) : widgetError(week.reason);
+    const [status] = await Promise.allSettled([api("/auth/google/status")]);
+
+    if (status.status === "fulfilled" && status.value?.authExpired) {
+        document.getElementById("auth-banner").innerHTML =
+            `<div style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;
+                padding:.7rem 1rem;border-radius:8px;margin-bottom:1rem">
+                Gmail disconnected. <a href="/auth/google">Re-connect</a>
+            </div>`;
+    }
     bindCategoryFilters(document.getElementById("w-today"));
     bindCategoryFilters(document.getElementById("w-week"));
 }

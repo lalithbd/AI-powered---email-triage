@@ -19,6 +19,7 @@ import org.galactic.util.EmailStatus;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HashMap;
@@ -64,7 +65,7 @@ public class EmailServiceImpl implements EmailService {
         List<Message> summaries;
         try {
             summaries = googleAdapter.getMessages();
-        } catch (IOException e) {
+        } catch (IOException | GeneralSecurityException e) {
             throw new TriageServiceException(Response.Status.INTERNAL_SERVER_ERROR, "Gmail list failed: " + e.getMessage());
         }
 
@@ -77,10 +78,12 @@ public class EmailServiceImpl implements EmailService {
                 continue;
             }
             try {
-
-                emailRepository.save(toEmail(googleAdapter.getMessage(summary.getId())));
+                Message message = googleAdapter.getMessage(summary.getId());
+                if(message != null){
+                    emailRepository.save(toEmail(message));
+                }
                 fetched++;
-            } catch (IOException | RuntimeException e) {
+            } catch (IOException | RuntimeException | GeneralSecurityException e) {
                 log.error(e.getMessage());
                 failed++;                       // per-item failure doesn't abort the run
             }
