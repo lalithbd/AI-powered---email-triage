@@ -22,6 +22,7 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.List;
@@ -48,6 +49,9 @@ public class GoogleAdapter {
 
     @ConfigProperty(name = "google.redirect.url")
     String redirectUri;
+
+    @ConfigProperty(name = "google.token.store")
+    Path tokenStore;
 
     private Gmail gmail;
     private GoogleAuthorizationCodeFlow flow;
@@ -105,7 +109,10 @@ public class GoogleAdapter {
     }
 
     private void persistToken(String token) throws IOException {
-        Files.createDirectories(tokenStore.getParent());
+
+        if(!Files.exists(tokenStore.getParent())){
+            Files.createDirectories(tokenStore.getParent());
+        }
         Properties p = new Properties();
         p.setProperty("refresh-token", token);
         try (var out = Files.newOutputStream(tokenStore)) {

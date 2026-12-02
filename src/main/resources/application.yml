@@ -42,6 +42,10 @@ job:
       client-id: ${GOOGLE_GMAIL_CLIENT_ID}
       client-secret: ${GOOGLE_GMAIL_CLIENT_SECRET}
       refresh-token: ${GOOGLE_GMAIL_REFRESH_TOKEN}
+    redirect:
+      url: ${GOOGLE_REDIRECT_URL}
+    token:
+      store: ${GOOGLE_GMAIL_TOKEN_STORE}
   quarkus:
     vault:
       devservices:

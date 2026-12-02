@@ -20,6 +20,8 @@ prompt:
       client-id: ${GOOGLE_GMAIL_CLIENT_ID}
       client-secret: ${GOOGLE_GMAIL_CLIENT_SECRET}
       refresh-token: ${GOOGLE_GMAIL_REFRESH_TOKEN}
+    redirect:
+      url: ${GOOGLE_REDIRECT_URL}
     vault:
       devservices:
         enabled: false
