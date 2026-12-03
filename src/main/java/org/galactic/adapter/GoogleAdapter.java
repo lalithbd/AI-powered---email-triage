@@ -1,9 +1,6 @@
 package org.galactic.adapter;
 
-import com.google.api.client.auth.oauth2.Credential;
 import com.google.api.client.auth.oauth2.TokenResponse;
-import com.google.api.client.extensions.java6.auth.oauth2.AuthorizationCodeInstalledApp;
-import com.google.api.client.extensions.jetty.auth.oauth2.LocalServerReceiver;
 import com.google.api.client.googleapis.auth.oauth2.GoogleAuthorizationCodeFlow;
 import com.google.api.client.googleapis.javanet.GoogleNetHttpTransport;
 import com.google.api.client.http.HttpResponseException;
@@ -53,7 +50,7 @@ public class GoogleAdapter {
     @ConfigProperty(name = "google.token.store")
     Path tokenStore;
 
-    private Gmail gmail;
+    private volatile Gmail gmail;
     private GoogleAuthorizationCodeFlow flow;
 
     private volatile boolean tokenExpired = false;
@@ -70,8 +67,22 @@ public class GoogleAdapter {
                     .setApprovalPrompt("force")
                     .build();
             getGmail(transport, loadRefreshToken());
+            probeAuth();
         } catch (GeneralSecurityException | IOException e) {
             throw new IllegalStateException("Failed to create Gmail client", e);
+        }
+    }
+
+    private void probeAuth() {
+        try {
+            this.gmail.users().getProfile("me").execute();
+        } catch (HttpResponseException e) {
+            if (e.getStatusCode() == 400 || e.getStatusCode() == 401) {
+                this.tokenExpired = true;
+                log.warn("Gmail token expired at startup — visit /auth/google to re-consent");
+            }
+        } catch (IOException e) {
+            log.warn("Gmail auth probe failed: {}", e.getMessage());
         }
     }
 
@@ -110,7 +121,7 @@ public class GoogleAdapter {
 
     private void persistToken(String token) throws IOException {
 
-        if(!Files.exists(tokenStore.getParent())){
+        if (tokenStore.getParent() != null) {
             Files.createDirectories(tokenStore.getParent());
         }
         Properties p = new Properties();
@@ -134,30 +145,6 @@ public class GoogleAdapter {
                 .build();
     }
 
-
-    private String renewRefreshToken() {
-
-        try {
-            GoogleAuthorizationCodeFlow flow =
-                    new  GoogleAuthorizationCodeFlow.Builder(GoogleNetHttpTransport.newTrustedTransport(),
-                    GsonFactory.getDefaultInstance(), clientId, clientSecret,
-                                    List.of(GmailScopes.GMAIL_READONLY))          // ← you were missing this
-                            .setAccessType("offline")                     // ← REQUIRED: asks for refresh_token
-                            .setApprovalPrompt("force")                   // ← REQUIRED: refresh_token on every consent, not just first
-                            .build();
-            LocalServerReceiver receiver = new LocalServerReceiver.Builder()
-                    .setHost("localhost")
-                    .build();                                     // binds a free port, captures the callback
-
-            Credential credential =
-                    new AuthorizationCodeInstalledApp(flow, receiver)
-                            .authorize("user");
-            return credential.getRefreshToken();
-        } catch (GeneralSecurityException | IOException e) {
-            throw new RuntimeException(e);
-        }
-
-    }
 
     public List<Message> getMessages() throws IOException, GeneralSecurityException {
 
@@ -200,9 +187,8 @@ public class GoogleAdapter {
         } catch (HttpResponseException e) {
             log.error("error getMessage : {}", e.getMessage());
             log.error("error getMessage code: {}", e.getStatusCode());
-            if(e.getStatusCode() == 400) {
-                refreshToken = renewRefreshToken();
-                return getMessage(messageId);
+            if(e.getStatusCode() == 400 || e.getStatusCode() == 401) {
+                this.tokenExpired = true;
             }
             throw new GeneralSecurityException(e.getStatusMessage());
         }
