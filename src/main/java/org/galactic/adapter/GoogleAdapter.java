@@ -76,14 +76,29 @@ public class GoogleAdapter {
     private void probeAuth() {
         try {
             this.gmail.users().getProfile("me").execute();
-        } catch (HttpResponseException e) {
-            if (e.getStatusCode() == 400 || e.getStatusCode() == 401) {
-                this.tokenExpired = true;
-                log.warn("Gmail token expired at startup — visit /auth/google to re-consent");
-            }
         } catch (IOException e) {
-            log.warn("Gmail auth probe failed: {}", e.getMessage());
+            if (markExpiredIfAuthFailure(e)) {
+                log.warn("Gmail token expired at startup — visit /auth/google to re-consent");
+            } else {
+                log.warn("Gmail auth probe failed: {}", e.getMessage());
+            }
         }
+    }
+
+    private boolean markExpiredIfAuthFailure(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof HttpResponseException h
+                    && (h.getStatusCode() == 400 || h.getStatusCode() == 401)) {
+                this.tokenExpired = true;
+                return true;
+            }
+        }
+        String msg = e.getMessage();
+        if (msg != null && (msg.contains("invalid_grant") || msg.contains("401"))) {
+            this.tokenExpired = true;
+            return true;
+        }
+        return false;
     }
 
     public String authorizationUrl() {
@@ -160,13 +175,10 @@ public class GoogleAdapter {
                     .setQ(this.query)
                     .setMaxResults(this.maxResult)
                     .execute();
-        } catch (HttpResponseException e) {
+        } catch (IOException e) {
             log.error("error getMessages: {}", e.getMessage());
-            log.error("error getMessages code: {}", e.getStatusCode());
-            if(e.getStatusCode() == 400 || e.getStatusCode() == 401) {
-                this.tokenExpired = true;
-            }
-            throw new GeneralSecurityException(e.getStatusMessage());
+            markExpiredIfAuthFailure(e);
+            throw new GeneralSecurityException(e.getMessage());
         }
         return response.getMessages() == null
                 ? List.of()
@@ -184,13 +196,10 @@ public class GoogleAdapter {
                     .get("me", messageId)
                     .setFormat("full")
                     .execute();
-        } catch (HttpResponseException e) {
+        } catch (IOException e) {
             log.error("error getMessage : {}", e.getMessage());
-            log.error("error getMessage code: {}", e.getStatusCode());
-            if(e.getStatusCode() == 400 || e.getStatusCode() == 401) {
-                this.tokenExpired = true;
-            }
-            throw new GeneralSecurityException(e.getStatusMessage());
+            markExpiredIfAuthFailure(e);
+            throw new GeneralSecurityException(e.getMessage());
         }
     }
 
